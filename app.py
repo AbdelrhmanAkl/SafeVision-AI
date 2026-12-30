@@ -17,7 +17,7 @@ TEST_DIR = Path(__file__).parent / "assets" / "test"
 PPE = ["helmet", "goggles", "gloves", "boots", "vest"]
 PAGE_SIZE = 6
 # Shown first in the library. Add your own site photos by file name.
-FEATURED = ["image149.jpg", "image1014.jpg", "image1019.jpg"]
+FEATURED = ["image149.jpg", "image696.jpg", "image1014.jpg", "image1019.jpg"]
 DEMO_IMAGES = {"image1014.jpg": "Full PPE", "image1152.jpg": "Missing helmet"}
 # YOLO plot() returns BGR. Set False if src/detector.py starts returning RGB.
 ANNOTATED_IS_BGR = True
@@ -38,7 +38,7 @@ st.markdown(f"""<style>
 section[data-testid="stSidebar"],[data-testid="stSidebarCollapsedControl"]{{display:none}}
 .st-key-topbar{{background:{INK};border-radius:10px;padding:14px 20px}}
 .st-key-topbar p,.st-key-topbar label{{color:#fff}}
-.st-key-preview img{{max-height:60vh;object-fit:contain}}
+.st-key-preview img{{max-height:52vh;object-fit:contain}}
 .hazard{{height:8px;border-radius:2px;background:repeating-linear-gradient(-45deg,{YELLOW} 0 12px,#000 12px 24px)}}
 .brand{{font-size:1.5rem;font-weight:800;color:#fff}}.sub{{font-size:.8rem;color:#b9bdc4}}
 .title{{font-size:1.7rem;font-weight:800;letter-spacing:-.02em;color:{INK}}}.muted{{color:{MUTED};font-size:.85rem}}
@@ -131,9 +131,11 @@ def library():
     if not files:
         st.warning("No test images found in assets/test/. Use Upload instead.")
         return None, None, None
-    for file, label in DEMO_IMAGES.items():
-        if (TEST_DIR / file).is_file():
-            st.button(f"Demo: {label}", on_click=pick, args=(file,), width="stretch")
+    demos = [(f, label) for f, label in DEMO_IMAGES.items() if (TEST_DIR / f).is_file()]
+    if demos:
+        st.caption("Demo scenarios")
+        for column, (file, label) in zip(st.columns(len(demos)), demos):
+            column.button(label, on_click=pick, args=(file,), width="stretch")
     random.Random(st.session_state.setdefault("seed", random.randrange(10**6))).shuffle(files)
     show_all = st.toggle(f"All {len(files)} images", key="show_all")
     featured = [TEST_DIR / f for f in FEATURED if (TEST_DIR / f).is_file()]
@@ -276,7 +278,7 @@ def report(run):
 def inspect_page():
     html('<div class="title">Site inspection</div><div class="muted">Choose an image and run the PPE check.</div>')
     chooser, work = st.columns([1, 2.8], gap="large")
-    with chooser.container(border=True, key="panel_library"):
+    with chooser.container(height=620, border=True, key="panel_library"):
         source, name, key = library()
     with work:
         if source is None:
