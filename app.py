@@ -15,109 +15,47 @@ from src.utils import format_percentage, get_safety_status
 
 TEST_DIR = Path(__file__).parent / "assets" / "test"
 PPE = ["helmet", "goggles", "gloves", "boots", "vest"]
-PAGE_SIZE = 8
-# Shortcuts for a live demo: file name in assets/test -> button label.
+PAGE_SIZE = 6
 DEMO_IMAGES = {"image1014.jpg": "Full PPE", "image1152.jpg": "Missing helmet"}
-
-# Pick the look here: "safety" (light) or "dusk" (dark).
-THEME = "safety"
-THEMES = {
-    "safety": dict(bg="#f5f5f3", surface="#ffffff", line="#e1e1dc", text="#17191d", muted="#5f636b",
-                   accent="#ffc400", onaccent="#17191d", ok="#1b8a3f", warn="#c25e00", bad="#d32029"),
-    "dusk": dict(bg="#151a1b", surface="#1d2425", line="#2e3839", text="#e7ecea", muted="#97a5a1",
-                 accent="#82bfb3", onaccent="#0f1f1c", ok="#7ec9a2", warn="#d8b272", bad="#e08b82"),
-}
-# detector's annotated array comes from YOLO plot() in BGR order (red shows as blue).
-# Set to False if src/detector.py is changed to return RGB.
+# YOLO plot() returns BGR. Set False if src/detector.py starts returning RGB.
 ANNOTATED_IS_BGR = True
+INK, YELLOW, OK, WARN, BAD, MUTED = "#17191d", "#ffc400", "#1b8a3f", "#c25e00", "#d32029", "#5f636b"
 
-st.set_page_config(page_title="SafeVision AI", page_icon="🦺", layout="wide")
+st.set_page_config(page_title="SafeVision AI", page_icon="🦺", layout="wide", initial_sidebar_state="expanded")
 
-# Theme native widgets from this file (no config.toml needed). Uses Streamlit's
-# private config API; one rerun sends the theme to the browser.
+# Private Streamlit API: themes native widgets without a config.toml file.
 if "themed" not in st.session_state:
-    palette = THEMES[THEME]
-    for option, value in {"base": "dark" if THEME == "dusk" else "light",
-                          "primaryColor": palette["accent"], "backgroundColor": palette["bg"],
-                          "secondaryBackgroundColor": palette["surface"],
-                          "textColor": palette["text"]}.items():
+    for option, value in {"base": "light", "primaryColor": YELLOW, "backgroundColor": "#f3f3f0",
+                          "secondaryBackgroundColor": "#ffffff", "textColor": INK}.items():
         st._config.set_option(f"theme.{option}", value)
     st.session_state["themed"] = True
     st.rerun()
 
-st.markdown("<style>:root{" + "".join(f"--{k}:{v};" for k, v in THEMES[THEME].items())
-            + "}</style>", unsafe_allow_html=True)
-
-st.markdown("""<style>
-.stApp [data-baseweb="tab-highlight"]{background:var(--accent)}
-.stApp .stDownloadButton button{background:var(--surface);border:1px solid var(--line);color:var(--text)}
-.stApp,[data-testid="stHeader"]{background:var(--bg);color:var(--text)}
-.stApp h2,.stApp h3,.stApp label,.stApp [data-testid="stMarkdownContainer"],
-.stApp [data-testid="stCaptionContainer"],.stApp button[data-baseweb="tab"]{color:var(--text)}
-.stApp .stButton button{background:var(--surface);border:1px solid var(--line);color:var(--text);border-radius:8px}
-.stApp .stButton button:hover{border-color:var(--accent)}
-.stApp .stButton button[kind="primary"]{background:var(--accent);border-color:var(--accent)}
-.stApp .stButton button[kind="primary"] *{color:var(--onaccent)}
-.stApp .stButton button:disabled{opacity:.4}
-.stApp [data-testid="stFileUploaderDropzone"]{background:var(--surface);color:var(--text)}
-[class*="st-key-card_"]{background:var(--surface);border-color:var(--line)}
-.st-key-preview{background:var(--surface);border-color:var(--line);position:sticky;top:4rem}
-.block-container{max-width:1320px;padding-top:3.5rem}
-.top{background:var(--surface);border-radius:12px;padding:18px 22px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;
- border-left:5px solid var(--accent);margin-bottom:12px}
-.brand{font-size:1.9rem;font-weight:800;color:var(--text)}.muted{color:var(--muted);font-size:.88rem}
-.chip{border:1px solid var(--line);border-radius:6px;padding:5px 10px;font-size:.8rem;color:var(--text)}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:8px 0 16px}
-.card{background:var(--surface);border:1px solid var(--line);border-top:3px solid var(--c,var(--line));border-radius:10px;padding:14px}
-.val{font-size:1.7rem;font-weight:800;color:var(--text)}.state{color:var(--c);font-weight:700;font-size:.85rem}
-.bar{height:5px;background:var(--line);border-radius:4px;margin-top:8px}.bar i{display:block;height:100%;background:var(--c)}
-[class*="st-key-card_"]{transition:border-color .2s}
-[class*="st-key-card_"]:hover{border-color:var(--accent)}
-.st-key-stage img{max-height:66vh;object-fit:contain}
-.verdict{display:flex;gap:18px;align-items:center;background:var(--surface);border-radius:14px;padding:18px}
-.ring{flex:0 0 112px;height:112px;border-radius:50%;display:grid;place-items:center;
- background:conic-gradient(var(--c) var(--p),var(--line) 0)}
-.ring span{width:88px;height:88px;border-radius:50%;background:var(--surface);display:grid;place-items:center;font-size:1.25rem;font-weight:800}
-.status{font-size:1.4rem;font-weight:800;color:var(--c)}
-.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0;font-size:.75rem;color:var(--muted)}
-.stats div{background:var(--surface);border-radius:10px;padding:10px}.stats b{display:block;font-size:1.4rem;color:var(--text)}
-.item{display:flex;align-items:center;gap:12px;padding:9px 4px;border-bottom:1px solid var(--line)}
-.item i{width:10px;height:10px;border-radius:50%;background:var(--c)}
-.item small{display:block;color:var(--c)}.item span{margin-left:auto;font-weight:800}
-.scroll{overflow-x:auto;margin-bottom:12px}
-table.det{width:100%;border-collapse:collapse;background:var(--surface)}
-table.det th,table.det td{border:0;border-bottom:1px solid var(--line);padding:10px 14px;text-align:left}
-table.det th{color:var(--muted);font-weight:600}.kind{color:var(--c)}table.det .bar{min-width:120px;margin:0}
-@import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap');
-</style><style>
-.stApp,.stApp h1,.stApp h2,.stApp h3,.stApp p,.stApp label,.stApp button,.stApp table,.stApp div[class]{font-family:Manrope,"Segoe UI",sans-serif}
-.stApp [data-testid="stIconMaterial"]{font-family:"Material Symbols Rounded"}
-.block-container{max-width:1240px}
-.stApp h3{font-size:1.15rem;font-weight:700;margin-top:1.2rem}
-.top{background:transparent;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:4px 0 22px}
-.brand{display:flex;align-items:center;gap:12px;font-size:1.55rem;letter-spacing:-.02em}
-.mark{width:38px;height:38px;border-radius:11px;background:var(--accent);color:var(--onaccent);display:grid;place-items:center;font-size:.95rem}
-.chip{display:flex;align-items:center;gap:8px;border-radius:99px;background:var(--surface);color:var(--muted);padding:7px 14px}
-.chip i{width:8px;height:8px;border-radius:50%;background:var(--ok)}
-.stApp [role="tablist"]{gap:6px;border:0}
-.stApp [role="tab"]{padding:6px 16px;border-radius:99px}
-.stApp [role="tab"][aria-selected="true"]{background:var(--surface);box-shadow:0 1px 8px #0000000f}
-.stApp [data-baseweb="tab-highlight"],.stApp [data-baseweb="tab-border"]{display:none}
-.stApp .stButton button,.stApp .stDownloadButton button{border-radius:10px;font-weight:600;min-height:42px}
-.stApp [class*="st-key-card_"]{border-radius:16px;box-shadow:0 2px 14px #0000000a;transition:border-color .2s,box-shadow .2s}
-.stApp [class*="st-key-card_"]:hover{box-shadow:0 8px 24px #00000014}
-.stApp .st-key-preview{border-radius:18px;box-shadow:0 8px 30px #0000000d}
-.verdict,.card{border:1px solid var(--line);box-shadow:0 2px 14px #0000000a}
-.card{border-top-width:1px;border-radius:16px}.verdict{border-radius:18px;padding:22px}
-.stats div{border:1px solid var(--line)}
-table.det{border-radius:14px;overflow:hidden}
-.stApp [data-testid="stImage"] img{border-radius:12px}
-.stApp .top{background:#17191d;border-radius:14px 14px 0 0;padding:22px 24px;border-bottom:8px solid;
- border-image:repeating-linear-gradient(-45deg,#ffc400 0 14px,#17191d 14px 28px) 8}
-.stApp .top .brand{color:#fff}.stApp .top .muted{color:#c4c7cc}
-.stApp .top .chip{background:#262a31;border-color:#3a3f48;color:#fff}
-.stApp .top .chip i{background:#35c46a}
+st.markdown(f"""<style>
+.block-container{{max-width:1500px;padding:3.6rem 2rem 2rem}}
+section[data-testid="stSidebar"]{{background:{INK}}}
+section[data-testid="stSidebar"] p,section[data-testid="stSidebar"] label{{color:#f4f4f2}}
+.hazard{{height:8px;border-radius:2px;background:repeating-linear-gradient(-45deg,{YELLOW} 0 12px,#000 12px 24px)}}
+.brand{{font-size:1.5rem;font-weight:800;color:#fff;margin:14px 0 2px}}.sub{{font-size:.8rem;color:#b9bdc4;margin-bottom:18px}}
+.title{{font-size:1.7rem;font-weight:800;letter-spacing:-.02em;color:{INK}}}.muted{{color:{MUTED};font-size:.85rem}}
+.stButton button,.stDownloadButton button{{border-radius:6px;font-weight:700}}
+.stButton button[kind="primary"]{{background:{YELLOW};border-color:{YELLOW};color:{INK}}}
+[class*="st-key-panel"]{{background:#fff;border-radius:10px}}
+.banner{{display:grid;grid-template-columns:minmax(210px,1.6fr) repeat(4,1fr);background:#fff;border:1px solid #e1e1dc;border-radius:10px;overflow:hidden;margin-bottom:14px}}
+.banner>div{{padding:16px 18px;border-left:1px solid #e1e1dc;font-size:.78rem;color:{MUTED}}}
+.banner b{{display:block;font-size:1.8rem;line-height:1.3;color:{INK}}}
+.banner .lead{{background:var(--c);border:0;color:#fff}}.banner .lead b{{color:#fff}}
+.item{{background:#fff;border:1px solid #e1e1dc;border-left:6px solid var(--c);border-radius:6px;padding:11px 14px;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center}}
+.item small{{display:block;color:var(--c);font-weight:700}}.item span{{font-size:1.15rem;font-weight:800}}
+.st-key-stage img{{max-height:60vh;object-fit:contain}}
+.scroll{{overflow-x:auto}}table.det{{width:100%;background:#fff;border-collapse:collapse}}
+table.det th{{background:{INK};color:#fff;text-align:left}}table.det td,table.det th{{padding:9px 14px;border:0;border-bottom:1px solid #e1e1dc}}
+@media(max-width:800px){{.banner{{grid-template-columns:1fr 1fr}}.banner .lead{{grid-column:1/-1}}}}
 </style>""", unsafe_allow_html=True)
+
+
+def html(markup):
+    st.markdown(markup, unsafe_allow_html=True)
 
 
 @st.cache_resource(show_spinner="Loading YOLO11n model...")
@@ -146,18 +84,18 @@ def thumbnail(path, modified):
 
 
 @st.cache_data(show_spinner=False)
-def varied(paths, limit=PAGE_SIZE, min_difference=28):
+def varied(paths):
+    """Drop near-duplicate shots, keeping the given order."""
     chosen, seen = [], []
     for path in paths:
         try:
-            small = thumbnail(path, Path(path).stat().st_mtime).resize((16, 12))
+            sig = np.asarray(thumbnail(path, Path(path).stat().st_mtime).resize((16, 12)), dtype=float)
         except Exception:
             continue
-        sig = np.asarray(small, dtype=float)
-        if all(np.abs(sig - other).mean() >= min_difference for other in seen):
+        if all(np.abs(sig - other).mean() >= 28 for other in seen):
             chosen.append(path)
             seen.append(sig)
-        if len(chosen) == limit:
+        if len(chosen) == 24:
             break
     return chosen
 
@@ -166,222 +104,201 @@ def stem(name):
     return name.lower().replace("-", "_").replace(" ", "_").rstrip("s")
 
 
-def card(label, value, note="", color="var(--muted)", bar=None):
-    meter = "" if bar is None else f'<div class="bar"><i style="width:{bar}%"></i></div>'
-    return (f'<div class="card" style="--c:{color}"><div class="muted">{label}</div>'
-            f'<div class="val">{value}</div><div class="state">{note}</div>{meter}</div>')
+def pick(name):
+    st.session_state["picked"] = name
 
 
-def grid(cards):
-    st.markdown(f'<div class="grid">{"".join(cards)}</div>', unsafe_allow_html=True)
-
-
-def show_results(run):
-    result, image = run["result"], run["image"]
-    safety, detections = result["safety"], result["detections"]
-    annotated = np.asarray(result["annotated_image"])
-    if ANNOTATED_IS_BGR and annotated.ndim == 3:
-        annotated = annotated[..., 2::-1]
-
-    # Evidence is read from detections only. Absence is never a violation.
-    counts = {}
-    for d in detections:
-        counts[stem(d["class_name"])] = counts.get(stem(d["class_name"]), 0) + 1
-    evidence = {p: (counts.get(stem(p), 0), counts.get("no_" + stem(p), 0)) for p in PPE}
-    measurable = sum(1 for pos, neg in evidence.values() if pos or neg)
-    observed = sum(1 for pos, _ in evidence.values() if pos)
-    violations = safety["violations"]
-    confirmed = sum(v["count"] for v in violations)
-    score = safety["safety_score"] if measurable else None
-    status = get_safety_status(score, safety["score_status"]) if score is not None else "Insufficient evidence"
-    color = {"Safe": "var(--ok)", "Needs Attention": "var(--warn)", "High Risk": "var(--bad)"}.get(status, "var(--muted)")
-    compliance = {stem(k): v for k, v in safety["compliance"].items()}
-
-    stage, panel = st.columns([1.55, 1], gap="large")
-    with stage.container(key="stage"):
-        marked, original = st.tabs(["Detections", "Original"])
-        marked.image(annotated, width="stretch")
-        original.image(image, width="stretch")
-        st.caption(f"{run['name']} · inference {run['ms']:.0f} ms · {result['detection_count']} detections")
-
-    with panel:
-        fill = 0 if score is None else max(0.0, min(100.0, float(score)))
-        text = "N/A" if score is None else format_percentage(score)
-        st.markdown(
-            f'<div class="verdict" style="--c:{color}">'
-            f'<div class="ring" style="--p:{fill}%"><span>{text}</span></div>'
-            f'<div><div class="status">{escape(str(status))}</div>'
-            f'<div class="muted">Weighted safety score, based on {measurable} of {len(PPE)} PPE items</div></div></div>'
-            f'<div class="stats"><div><b>{confirmed}</b>confirmed violations</div>'
-            f'<div><b>{observed}</b>PPE types observed</div>'
-            f'<div><b>{len(PPE) - measurable}</b>insufficient evidence</div></div>',
-            unsafe_allow_html=True)
-        rows = ""
-        for item, (pos, neg) in evidence.items():
-            if not (pos or neg):
-                tone, note, value = "var(--warn)", "Insufficient evidence", "—"
-            else:
-                tone = "var(--bad)" if neg else "var(--ok)"
-                note = f"{pos} positive, {neg} negative"
-                try:
-                    value = format_percentage(float(compliance.get(stem(item))))
-                except (TypeError, ValueError):
-                    value = "N/A"
-            rows += (f'<div class="item" style="--c:{tone}"><i></i><div><b>{item.title()}</b>'
-                     f'<small>{note}</small></div><span>{value}</span></div>')
-        st.markdown(rows, unsafe_allow_html=True)
-        for v in violations:
-            st.error(f"**{v['category']}**: `{v['violation_class']}`, {v['count']} detection(s)")
-        if not violations:
-            st.caption("No explicit violation detected. This does not certify that the scene is safe.")
-
-    st.subheader("Detection details")
-    body = ""
-    ppe_keys = [stem(p) for p in PPE]
-    for d in detections:
-        key = stem(d["class_name"])
-        kind, tone = (("Violation", "var(--bad)") if key.startswith("no_") else
-                      ("PPE detected", "var(--ok)") if key in ppe_keys else ("Other", "var(--muted)"))
-        box = ", ".join(str(round(float(n))) for n in d["bbox"])
-        pct = float(d["confidence"]) * 100
-        body += (f'<tr style="--c:{tone}"><td><b>{escape(str(d["class_name"]))}</b></td>'
-                 f'<td class="kind">{kind}</td><td><div class="bar"><i style="width:{pct}%"></i></div></td>'
-                 f'<td>{pct:.1f}%</td><td class="muted">{box}</td></tr>')
-    if body:
-        st.markdown('<div class="scroll"><table class="det"><tr><th>Class</th><th>Category</th>'
-                    '<th>Confidence</th><th></th><th>Box (x1, y1, x2, y2)</th></tr>'
-                    + body + '</table></div>', unsafe_allow_html=True)
-    else:
-        st.info("No objects were detected. Try a clearer image with the worker fully visible.")
-
-    png = BytesIO()
-    Image.fromarray(np.ascontiguousarray(annotated)).save(png, format="PNG")
-    report = {"image": run["name"], "inference_ms": round(run["ms"]), "safety": safety,
-              "detections": detections}
-    one, two, _ = st.columns([1, 1, 3])
-    one.download_button("Download annotated image", png.getvalue(), "safevision_annotated.png",
-                        "image/png", width="stretch")
-    two.download_button("Download JSON report", json.dumps(report, indent=2, default=str),
-                        "safevision_report.json", "application/json", width="stretch")
-
-
-st.markdown("""<div class="top"><div><div class="brand"><span class="mark">SV</span>SafeVision AI</div>
-<div class="muted">PPE detection and evidence-based safety analysis for workplace images</div></div>
-<div class="chip"><i></i>Model loaded · YOLO11n</div></div>""", unsafe_allow_html=True)
-
-analyze_tab, eval_tab, about_tab = st.tabs(["Analysis", "Model evaluation", "How to read results"])
-
-def turn_page(step):
+def turn(step):
     st.session_state["page"] += step
 
 
 def reshuffle():
     st.session_state.update(seed=random.randrange(10**6), page=1)
-    st.session_state.pop("picked", None)
 
 
-def show_picker():
-    mode = st.radio("Image source", ["Test gallery", "Upload image"], horizontal=True, key="mode")
-    source, name = None, None
-    workspace, panel = st.columns([2.4, 1], gap="large")
-
-    with workspace:
-        if mode == "Upload image":
-            upload = st.file_uploader("Drop a workplace image", type=SUPPORTED_IMAGE_TYPES)
-            if upload:
-                source, name = upload, upload.name
-        else:
-            allowed = {"." + t.lower().lstrip(".") for t in SUPPORTED_IMAGE_TYPES}
-            files = sorted(p for p in TEST_DIR.glob("*") if p.suffix.lower() in allowed) if TEST_DIR.is_dir() else []
-            if not files:
-                st.warning("No test images found in assets/test/. Use Upload image instead.")
-            else:
-                demos = {f: label for f, label in DEMO_IMAGES.items() if (TEST_DIR / f).is_file()}
-                if demos:
-                    st.markdown("**Demo scenarios**")
-                    for column, (file, label) in zip(st.columns(len(demos)), demos.items()):
-                        column.button(label, on_click=st.session_state.__setitem__,
-                                      args=("picked", file), width="stretch")
-                seed = st.session_state.setdefault("seed", random.randrange(10**6))
-                random.Random(seed).shuffle(files)
-                st.button("Shuffle images", on_click=reshuffle)
-                if not st.toggle(f"Browse all {len(files)} test images", key="show_all"):
-                    files = [Path(p) for p in varied([str(p) for p in files])]
-                pages = max(1, (len(files) + PAGE_SIZE - 1) // PAGE_SIZE)
-                page = min(max(st.session_state.setdefault("page", 1), 1), pages)
-                st.session_state["page"] = page
-                columns = st.columns(4)
-                for i, path in enumerate(files[(page - 1) * PAGE_SIZE:page * PAGE_SIZE]):
-                    with columns[i % 4].container(border=True, key=f"card_{i}"):
-                        try:
-                            st.image(thumbnail(str(path), path.stat().st_mtime), width="stretch")
-                        except Exception:
-                            st.warning(f"Unreadable: {path.name}")
-                            continue
-                        chosen = st.session_state.get("picked") == path.name
-                        st.button("✓ Selected" if chosen else "Select", key=f"pick_{path.name}",
-                                  type="primary" if chosen else "secondary", width="stretch",
-                                  on_click=st.session_state.__setitem__, args=("picked", path.name))
-                if pages > 1:
-                    back, label, forward = st.columns([1, 2, 1])
-                    back.button("Previous", disabled=page == 1, on_click=turn_page, args=(-1,), width="stretch")
-                    label.markdown(f"<p style='text-align:center'>Page {page} of {pages}</p>", unsafe_allow_html=True)
-                    forward.button("Next", disabled=page == pages, on_click=turn_page, args=(1,), width="stretch")
-                picked = st.session_state.get("picked")
-                source = TEST_DIR / picked if picked and (TEST_DIR / picked).is_file() else None
-                name = source.name if source else None
-
-    started = False
-    with panel.container(border=True, key="preview"):
-        st.markdown("**Selected image**")
-        if source is None:
-            st.caption("Select an image to start.")
-        else:
+def library():
+    """Image chooser. Returns (source, name, key)."""
+    mode = st.radio("Source", ["Test library", "Upload"], horizontal=True, key="mode")
+    if mode == "Upload":
+        upload = st.file_uploader("Drop a workplace image", type=SUPPORTED_IMAGE_TYPES)
+        return (upload, upload.name, upload.file_id) if upload else (None, None, None)
+    allowed = {"." + t.lower().lstrip(".") for t in SUPPORTED_IMAGE_TYPES}
+    files = sorted(p for p in TEST_DIR.glob("*") if p.suffix.lower() in allowed) if TEST_DIR.is_dir() else []
+    if not files:
+        st.warning("No test images found in assets/test/. Use Upload instead.")
+        return None, None, None
+    for file, label in DEMO_IMAGES.items():
+        if (TEST_DIR / file).is_file():
+            st.button(f"Demo: {label}", on_click=pick, args=(file,), width="stretch")
+    random.Random(st.session_state.setdefault("seed", random.randrange(10**6))).shuffle(files)
+    if not st.toggle(f"All {len(files)} images", key="show_all"):
+        files = [Path(p) for p in varied([str(p) for p in files])]
+    pages = max(1, (len(files) + PAGE_SIZE - 1) // PAGE_SIZE)
+    page = min(max(st.session_state.setdefault("page", 1), 1), pages)
+    st.session_state["page"] = page
+    columns = st.columns(2)
+    for i, path in enumerate(files[(page - 1) * PAGE_SIZE:page * PAGE_SIZE]):
+        with columns[i % 2]:
             try:
-                st.image(open_image(source), caption=name, width="stretch")
+                st.image(thumbnail(str(path), path.stat().st_mtime), width="stretch")
             except Exception:
-                st.error("This image can't be read. Choose another one.")
-        if st.button("Run analysis", type="primary", disabled=source is None, width="stretch"):
+                st.caption(f"Unreadable: {path.name}")
+                continue
+            chosen = st.session_state.get("picked") == path.name
+            st.button("Selected" if chosen else "Select", key=f"pick_{path.name}", on_click=pick,
+                      args=(path.name,), type="primary" if chosen else "secondary", width="stretch")
+    back, forward = st.columns(2)
+    back.button("Previous", disabled=page == 1, on_click=turn, args=(-1,), width="stretch")
+    forward.button("Next", disabled=page == pages, on_click=turn, args=(1,), width="stretch")
+    st.caption(f"Page {page} of {pages}")
+    st.button("Shuffle", on_click=reshuffle, width="stretch")
+    picked = st.session_state.get("picked")
+    if picked and (TEST_DIR / picked).is_file():
+        return TEST_DIR / picked, picked, picked
+    return None, None, None
+
+
+def report(run):
+    result = run["result"]
+    safety, detections = result["safety"], result["detections"]
+    annotated = np.asarray(result["annotated_image"])
+    if ANNOTATED_IS_BGR and annotated.ndim == 3:
+        annotated = annotated[..., 2::-1]
+    # Evidence comes from detections only. Absence is never a violation.
+    counts = {}
+    for d in detections:
+        counts[stem(d["class_name"])] = counts.get(stem(d["class_name"]), 0) + 1
+    evidence = {p: (counts.get(stem(p), 0), counts.get("no_" + stem(p), 0)) for p in PPE}
+    measurable = sum(1 for pos, neg in evidence.values() if pos or neg)
+    violations = safety["violations"]
+    score = safety["safety_score"] if measurable else None
+    status = get_safety_status(score, safety["score_status"]) if score is not None else "Insufficient evidence"
+    color = {"Safe": OK, "Needs Attention": WARN, "High Risk": BAD}.get(status, MUTED)
+    html(f'<div class="banner"><div class="lead" style="--c:{color}">Safety status<b>{escape(str(status))}</b></div>'
+         f'<div>Weighted safety score<b>{"N/A" if score is None else format_percentage(score)}</b></div>'
+         f'<div>Confirmed violations<b>{sum(v["count"] for v in violations)}</b></div>'
+         f'<div>PPE types observed<b>{sum(1 for pos, _ in evidence.values() if pos)}</b></div>'
+         f'<div>Measurable items<b>{measurable} / {len(PPE)}</b></div></div>')
+
+    stage, checks = st.columns([1.8, 1])
+    with stage.container(key="stage"):
+        marked, original = st.tabs(["Detections", "Original"])
+        marked.image(annotated, width="stretch")
+        original.image(run["image"], width="stretch")
+        st.caption(f"YOLO11n inference {run['ms']:.0f} ms")
+    with checks:
+        compliance = {stem(k): v for k, v in safety["compliance"].items()}
+        rows = ""
+        for item, (pos, neg) in evidence.items():
+            tone, note, value = WARN, "Insufficient evidence", "—"
+            if pos or neg:
+                tone, note = (BAD if neg else OK), f"{pos} positive, {neg} negative"
+                try:
+                    value = format_percentage(float(compliance.get(stem(item))))
+                except (TypeError, ValueError):
+                    value = "N/A"
+            rows += (f'<div class="item" style="--c:{tone}"><div>{item.title()}<small>{note}</small></div>'
+                     f'<span>{value}</span></div>')
+        html(rows)
+
+    for v in violations:
+        st.error(f"**{v['category']}**: `{v['violation_class']}`, {v['count']} detection(s)")
+    if not violations:
+        st.info("No explicit violation detected. This does not certify that the scene is safe.")
+
+    st.subheader(f"Detections ({result['detection_count']})")
+    body = ""
+    ppe_keys = [stem(p) for p in PPE]
+    for d in detections:
+        key = stem(d["class_name"])
+        kind, tone = (("Violation", BAD) if key.startswith("no_") else
+                      ("PPE detected", OK) if key in ppe_keys else ("Other", MUTED))
+        box = ", ".join(str(round(float(n))) for n in d["bbox"])
+        body += (f'<tr><td><b>{escape(str(d["class_name"]))}</b></td><td style="color:{tone}">{kind}</td>'
+                 f'<td>{float(d["confidence"]):.1%}</td><td>{box}</td></tr>')
+    if body:
+        html('<div class="scroll"><table class="det"><tr><th>Class</th><th>Category</th><th>Confidence</th>'
+             f'<th>Box (x1, y1, x2, y2)</th></tr>{body}</table></div>')
+    else:
+        st.info("No objects were detected. Try a clearer image.")
+
+    png = BytesIO()
+    Image.fromarray(np.ascontiguousarray(annotated)).save(png, format="PNG")
+    data = {"image": run["name"], "inference_ms": round(run["ms"]), "safety": safety, "detections": detections}
+    one, two = st.columns(2)
+    one.download_button("Download annotated image", png.getvalue(), "safevision_annotated.png",
+                        "image/png", width="stretch")
+    two.download_button("Download JSON report", json.dumps(data, indent=2, default=str),
+                        "safevision_report.json", "application/json", width="stretch")
+
+
+def inspect_page():
+    html('<div class="title">Site inspection</div><div class="muted">Choose an image and run the PPE check.</div>')
+    chooser, work = st.columns([1, 2.8], gap="large")
+    with chooser.container(border=True, key="panel_library"):
+        source, name, key = library()
+    with work:
+        if source is None:
+            with st.container(border=True, key="panel_empty"):
+                st.subheader("No image selected")
+                st.write("Pick a test image or a demo from the library, or upload your own.")
+            return
+        label, action = st.columns([3, 1])
+        label.markdown(f"**{name}**")
+        if action.button("Run analysis", type="primary", width="stretch"):
             try:
                 image = open_image(source)
                 with st.spinner("Running YOLO11n inference..."):
                     began = time.perf_counter()
                     result = detector.predict(image)
-                st.session_state["run"] = {"name": name, "image": image, "result": result,
+                st.session_state["run"] = {"key": key, "name": name, "image": image, "result": result,
                                            "ms": (time.perf_counter() - began) * 1000}
-                started = True
             except Exception as error:
+                st.session_state.pop("run", None)
                 st.error(f"Analysis failed for {name}: {error}")
-    if started:
-        st.rerun()
+        run = st.session_state.get("run")
+        if run and run["key"] == key:
+            report(run)
+        else:
+            try:
+                st.image(open_image(source), caption="Preview", width="stretch")
+            except Exception:
+                st.error("This image can't be read. Choose another one.")
 
 
-with analyze_tab:
-    # Keep picker choices while the result view is open.
-    for k in ("mode", "show_all"):
-        if k in st.session_state:
-            st.session_state[k] = st.session_state[k]
-    run = st.session_state.get("run")
-    if run:
-        st.button("← Analyze another image", on_click=st.session_state.pop, args=("run",))
-        show_results(run)
-    else:
-        show_picker()
-
-with eval_tab:
+def evaluation_page():
+    html('<div class="title">Model evaluation</div>')
     st.info("Historical results from the README for a 141-image test set. They are not live inference results.")
-    grid([card("Test images", 141), card("PPE detection image rate", "100%"),
-          card("Images with confirmed violations", 22, "15.60% of images"),
-          card("Insufficient-evidence images", 4), card("Average measurable safety score", "84.43%")])
+    html('<div class="banner"><div class="lead" style="--c:#17191d">Test images<b>141</b></div>'
+         '<div>PPE detection image rate<b>100%</b></div><div>Images with violations (15.60%)<b>22</b></div>'
+         '<div>Insufficient-evidence images<b>4</b></div><div>Average measurable score<b>84.43%</b></div></div>')
     st.caption("A detection image rate is not accuracy, precision or recall.")
 
-with about_tab:
-    st.markdown("""
-**Pipeline:** image → YOLO11n detector → safety engine (configured rules) → this dashboard.
+
+def method_page():
+    html('<div class="title">How it works</div>')
+    st.markdown("""**Pipeline:** image → YOLO11n detector → safety engine → this console.
 
 - **PPE detected:** the model found the item.
 - **Confirmed violation:** the model found an explicit negative class.
 - **Insufficient evidence:** neither was found. This is not a violation.
 
-Analysis is per detection in a single image. PPE is not linked to individual workers.
-This is a portfolio project, not a certified safety compliance system.""")
+**Detection classes:** Person, Helmet, No Helmet, Goggles, No Goggles, Gloves, No Gloves, Boots, Vest.
+
+**Stack:** YOLO11n, Ultralytics, PyTorch, OpenCV, Streamlit.
+
+Analysis is per detection in a single image. PPE is not linked to individual workers. This is a portfolio project, not a certified safety compliance system.""")
+
+
+# Keep chooser settings when switching pages.
+for k in ("mode", "show_all"):
+    if k in st.session_state:
+        st.session_state[k] = st.session_state[k]
+
+PAGES = {"Inspection": inspect_page, "Evaluation": evaluation_page, "How it works": method_page}
+with st.sidebar:
+    html('<div class="hazard"></div><div class="brand">SafeVision AI</div><div class="sub">PPE safety console</div>')
+    page_name = st.radio("Navigation", list(PAGES), label_visibility="collapsed")
+    st.divider()
+    st.markdown("🟢 Model loaded: YOLO11n")
+PAGES[page_name]()
