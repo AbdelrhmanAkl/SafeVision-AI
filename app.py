@@ -19,11 +19,11 @@ PAGE_SIZE = 8
 # Shortcuts for a live demo: file name in assets/test -> button label.
 DEMO_IMAGES = {"image1014.jpg": "Full PPE", "image1152.jpg": "Missing helmet"}
 
-# Pick the look here: "calm" (light) or "dusk" (dark).
-THEME = "calm"
+# Pick the look here: "safety" (light) or "dusk" (dark).
+THEME = "safety"
 THEMES = {
-    "calm": dict(bg="#f4f6f5", surface="#ffffff", line="#e2e7e5", text="#1b2523", muted="#64716d",
-                 accent="#2f6b65", onaccent="#ffffff", ok="#2f7d5c", warn="#96691f", bad="#b0473f"),
+    "safety": dict(bg="#f5f5f3", surface="#ffffff", line="#e1e1dc", text="#17191d", muted="#5f636b",
+                   accent="#ffc400", onaccent="#17191d", ok="#1b8a3f", warn="#c25e00", bad="#d32029"),
     "dusk": dict(bg="#151a1b", surface="#1d2425", line="#2e3839", text="#e7ecea", muted="#97a5a1",
                  accent="#82bfb3", onaccent="#0f1f1c", ok="#7ec9a2", warn="#d8b272", bad="#e08b82"),
 }
@@ -112,22 +112,11 @@ table.det th{color:var(--muted);font-weight:600}.kind{color:var(--c)}table.det .
 .stats div{border:1px solid var(--line)}
 table.det{border-radius:14px;overflow:hidden}
 .stApp [data-testid="stImage"] img{border-radius:12px}
-section[data-testid="stSidebar"]{background:var(--surface);border-right:1px solid var(--line)}
-section[data-testid="stSidebar"] *{color:var(--text)}
-.side{display:flex;justify-content:space-between;padding:9px 2px;border-bottom:1px solid var(--line);font-size:.86rem}
-.side em{font-style:normal;font-size:.72rem;color:var(--muted)}
-.steps{display:flex;gap:8px;margin:6px 0 18px}
-.steps div{flex:1;border-top:3px solid var(--line);padding-top:8px;font-size:.8rem;font-weight:600;color:var(--muted)}
-.steps div.on{border-color:var(--accent);color:var(--text)}
-.stApp [role="radiogroup"]{gap:8px}
-.stApp [role="radiogroup"] label{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:7px 14px;margin:0}
-.stApp [data-testid="stFileUploaderDropzone"]{border:1.5px dashed var(--accent);border-radius:16px;padding:28px}
-.stApp [data-testid="stAlert"]>div{border-radius:14px}
-.empty{border:1.5px dashed var(--line);border-radius:12px;padding:44px 16px;text-align:center;color:var(--muted);margin-bottom:12px}
-.foot{margin-top:48px;padding-top:18px;border-top:1px solid var(--line);display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;font-size:.78rem;color:var(--muted)}
-.stApp button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-@media(max-width:700px){.block-container{padding:3.5rem 1rem}.verdict{flex-direction:column;text-align:center}.stats{grid-template-columns:1fr}.steps div{font-size:.7rem}}
-@media(prefers-reduced-motion:reduce){.stApp *{transition:none!important}}
+.stApp .top{background:#17191d;border-radius:14px 14px 0 0;padding:22px 24px;border-bottom:8px solid;
+ border-image:repeating-linear-gradient(-45deg,#ffc400 0 14px,#17191d 14px 28px) 8}
+.stApp .top .brand{color:#fff}.stApp .top .muted{color:#c4c7cc}
+.stApp .top .chip{background:#262a31;border-color:#3a3f48;color:#fff}
+.stApp .top .chip i{background:#35c46a}
 </style>""", unsafe_allow_html=True)
 
 
@@ -187,13 +176,6 @@ def grid(cards):
     st.markdown(f'<div class="grid">{"".join(cards)}</div>', unsafe_allow_html=True)
 
 
-def steps(active):
-    names = ["Choose an image", "Run analysis", "Review results"]
-    st.markdown('<div class="steps">' + "".join(
-        f'<div class="{"on" if i < active else ""}">{n}</div>' for i, n in enumerate(names))
-        + "</div>", unsafe_allow_html=True)
-
-
 def show_results(run):
     result, image = run["result"], run["image"]
     safety, detections = result["safety"], result["detections"]
@@ -215,7 +197,6 @@ def show_results(run):
     color = {"Safe": "var(--ok)", "Needs Attention": "var(--warn)", "High Risk": "var(--bad)"}.get(status, "var(--muted)")
     compliance = {stem(k): v for k, v in safety["compliance"].items()}
 
-    steps(3)
     stage, panel = st.columns([1.55, 1], gap="large")
     with stage.container(key="stage"):
         marked, original = st.tabs(["Detections", "Original"])
@@ -288,15 +269,6 @@ st.markdown("""<div class="top"><div><div class="brand"><span class="mark">SV</s
 <div class="muted">PPE detection and evidence-based safety analysis for workplace images</div></div>
 <div class="chip"><i></i>Model loaded · YOLO11n</div></div>""", unsafe_allow_html=True)
 
-with st.sidebar:
-    st.markdown("**Detection classes**")
-    st.markdown("".join(
-        f'<div class="side">{name}<em>{kind}</em></div>' for name, kind in
-        [("Person", "Context"), ("Helmet", "PPE"), ("No Helmet", "Violation"), ("Goggles", "PPE"),
-         ("No Goggles", "Violation"), ("Gloves", "PPE"), ("No Gloves", "Violation"),
-         ("Boots", "PPE"), ("Vest", "PPE")]), unsafe_allow_html=True)
-    st.caption("Built with YOLO11n, Ultralytics, PyTorch, OpenCV and Streamlit.")
-
 analyze_tab, eval_tab, about_tab = st.tabs(["Analysis", "Model evaluation", "How to read results"])
 
 def turn_page(step):
@@ -311,7 +283,6 @@ def reshuffle():
 def show_picker():
     mode = st.radio("Image source", ["Test gallery", "Upload image"], horizontal=True, key="mode")
     source, name = None, None
-    steps(2 if st.session_state.get("picked") and mode == "Test gallery" else 1)
     workspace, panel = st.columns([2.4, 1], gap="large")
 
     with workspace:
@@ -364,8 +335,7 @@ def show_picker():
     with panel.container(border=True, key="preview"):
         st.markdown("**Selected image**")
         if source is None:
-            st.markdown('<div class="empty">No image selected.<br>Pick one to preview it here.</div>',
-                        unsafe_allow_html=True)
+            st.caption("Select an image to start.")
         else:
             try:
                 st.image(open_image(source), caption=name, width="stretch")
@@ -415,6 +385,3 @@ with about_tab:
 
 Analysis is per detection in a single image. PPE is not linked to individual workers.
 This is a portfolio project, not a certified safety compliance system.""")
-
-st.markdown('<div class="foot"><span>SafeVision AI, an end-to-end computer vision portfolio project</span>'
-            '<span>Not a certified safety compliance system</span></div>', unsafe_allow_html=True)
