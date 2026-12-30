@@ -1,5 +1,7 @@
+import json
 import time
 from html import escape
+from io import BytesIO
 from pathlib import Path
 
 import numpy as np
@@ -20,6 +22,8 @@ ANNOTATED_IS_BGR = True
 st.set_page_config(page_title="SafeVision AI", page_icon="🦺", layout="wide")
 
 st.markdown("""<style>
+.stApp [data-baseweb="tab-highlight"]{background:#ff8a1f}
+.stApp .stDownloadButton button{background:#16223a;border:1px solid #2b3d5c;color:#e5eaf2}
 .stApp,[data-testid="stHeader"]{background:#0a101c;color:#e5eaf2}
 .stApp h2,.stApp h3,.stApp label,.stApp [data-testid="stMarkdownContainer"],
 .stApp [data-testid="stCaptionContainer"],.stApp button[data-baseweb="tab"]{color:#e5eaf2}
@@ -120,7 +124,12 @@ def show_results(run):
     status = get_safety_status(score, safety["score_status"]) if score is not None else "Insufficient evidence"
     color = {"Safe": "#34d399", "Needs Attention": "#fbbf24", "High Risk": "#f87171"}.get(status, "#94a3b8")
 
+    found = ", ".join(f"{v['category']} ({v['count']})" for v in violations)
+    finding = (f"Confirmed violations: {found}." if violations else
+               "No explicit violation detected.")
+    finding += f" Visual evidence covers {measurable} of {len(PPE)} PPE items."
     st.subheader("Safety assessment")
+    (st.error if violations else st.info)(finding)
     grid([
         card("Weighted safety score", "N/A" if score is None else format_percentage(score),
              escape(str(status)), color),
@@ -162,6 +171,16 @@ def show_results(run):
     if not violations:
         st.info("No explicit violation class was detected. This does not certify that the scene is safe.")
 
+    png = BytesIO()
+    Image.fromarray(np.ascontiguousarray(annotated)).save(png, format="PNG")
+    report = {"image": run["name"], "inference_ms": round(run["ms"]), "safety": safety,
+              "detections": detections}
+    one, two, _ = st.columns([1, 1, 3])
+    one.download_button("Download annotated image", png.getvalue(), "safevision_annotated.png",
+                        "image/png", width="stretch")
+    two.download_button("Download JSON report", json.dumps(report, indent=2, default=str),
+                        "safevision_report.json", "application/json", width="stretch")
+
     st.subheader(f"Detection details ({result['detection_count']})")
     rows = []
     for d in detections:
@@ -184,30 +203,34 @@ st.markdown("""<div class="top"><div><div class="brand">🦺 SafeVision AI</div>
 
 analyze_tab, eval_tab, about_tab = st.tabs(["Analysis", "Model evaluation", "How to read results"])
 
-with analyze_tab:
-    mode = st.radio("Image source", ["Test gallery", "Upload image"], horizontal=True)
-    source, name, key = None, None, None
-    workspace, panel = st.columns([2.2, 1], gap="large")
-    with workspace:
+def turn_page(step):
+    st.session_state["page"] += step
 
+
+def show_picker():
+    mode = st.radio("Image source", ["Test gallery", "Upload image"], horizontal=True, key="mode")
+    source, name = None, None
+    workspace, panel = st.columns([2.4, 1], gap="large")
+
+    with workspace:
         if mode == "Upload image":
             upload = st.file_uploader("Drop a workplace image", type=SUPPORTED_IMAGE_TYPES)
             if upload:
-                source, name, key = upload, upload.name, f"upload:{upload.file_id}"
+                source, name = upload, upload.name
         else:
             allowed = {"." + t.lower().lstrip(".") for t in SUPPORTED_IMAGE_TYPES}
             files = sorted(p for p in TEST_DIR.glob("*") if p.suffix.lower() in allowed) if TEST_DIR.is_dir() else []
             if not files:
                 st.warning("No test images found in assets/test/. Use Upload image instead.")
             else:
-                if not st.toggle(f"Show all {len(files)} images", value=False):
+                if not st.toggle(f"Browse all {len(files)} test images", key="show_all"):
                     files = [Path(p) for p in varied([str(p) for p in files])]
-                pages = max(0, len(files) - 1) // PAGE_SIZE + 1
-                page = st.number_input(f"Gallery page (of {pages})", 1, pages) if pages > 1 else 1
-                columns = st.columns(3)
-                start = (page - 1) * PAGE_SIZE
-                for i, path in enumerate(files[start:start + PAGE_SIZE]):
-                    with columns[i % 3].container(border=True, key=f"card_{i}"):
+                pages = max(1, (len(files) + PAGE_SIZE - 1) // PAGE_SIZE)
+                page = min(max(st.session_state.setdefault("page", 1), 1), pages)
+                st.session_state["page"] = page
+                columns = st.columns(4)
+                for i, path in enumerate(files[(page - 1) * PAGE_SIZE:page * PAGE_SIZE]):
+                    with columns[i % 4].container(border=True, key=f"card_{i}"):
                         try:
                             st.image(thumbnail(str(path), path.stat().st_mtime), width="stretch")
                         except Exception:
@@ -217,10 +240,15 @@ with analyze_tab:
                         st.button("✓ Selected" if chosen else "Select", key=f"pick_{path.name}",
                                   type="primary" if chosen else "secondary", width="stretch",
                                   on_click=st.session_state.__setitem__, args=("picked", path.name))
-                picked = next((p for p in files if p.name == st.session_state.get("picked")), None)
-                if picked:
-                    source, name, key = picked, picked.name, f"test:{picked.name}"
+                if pages > 1:
+                    back, label, forward = st.columns([1, 2, 1])
+                    back.button("Previous", disabled=page == 1, on_click=turn_page, args=(-1,), width="stretch")
+                    label.markdown(f"<p style='text-align:center'>Page {page} of {pages}</p>", unsafe_allow_html=True)
+                    forward.button("Next", disabled=page == pages, on_click=turn_page, args=(1,), width="stretch")
+                source = next((p for p in files if p.name == st.session_state.get("picked")), None)
+                name = source.name if source else None
 
+    started = False
     with panel.container(border=True, key="preview"):
         st.markdown("**Selected image**")
         if source is None:
@@ -230,21 +258,32 @@ with analyze_tab:
                 st.image(open_image(source), caption=name, width="stretch")
             except Exception:
                 st.error("This image can't be read. Choose another one.")
-        if st.button("Run analysis", type="primary", disabled=source is None):
+        if st.button("Run analysis", type="primary", disabled=source is None, width="stretch"):
             try:
                 image = open_image(source)
                 with st.spinner("Running YOLO11n inference..."):
                     began = time.perf_counter()
                     result = detector.predict(image)
-                st.session_state["run"] = {"key": key, "name": name, "image": image, "result": result,
+                st.session_state["run"] = {"name": name, "image": image, "result": result,
                                            "ms": (time.perf_counter() - began) * 1000}
+                started = True
             except Exception as error:
-                st.session_state.pop("run", None)
                 st.error(f"Analysis failed for {name}: {error}")
+    if started:
+        st.rerun()
 
+
+with analyze_tab:
+    # Keep picker choices while the result view is open.
+    for k in ("mode", "show_all"):
+        if k in st.session_state:
+            st.session_state[k] = st.session_state[k]
     run = st.session_state.get("run")
-    if run and run["key"] == key:
+    if run:
+        st.button("← Analyze another image", on_click=st.session_state.pop, args=("run",))
         show_results(run)
+    else:
+        show_picker()
 
 with eval_tab:
     st.info("Historical results from the README for a 141-image test set. They are not live inference results.")
@@ -255,6 +294,8 @@ with eval_tab:
 
 with about_tab:
     st.markdown("""
+**Pipeline:** image → YOLO11n detector → safety engine (configured rules) → this dashboard.
+
 - **PPE detected:** the model found the item.
 - **Confirmed violation:** the model found an explicit negative class.
 - **Insufficient evidence:** neither was found. This is not a violation.
