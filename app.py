@@ -112,6 +112,22 @@ table.det th{color:var(--muted);font-weight:600}.kind{color:var(--c)}table.det .
 .stats div{border:1px solid var(--line)}
 table.det{border-radius:14px;overflow:hidden}
 .stApp [data-testid="stImage"] img{border-radius:12px}
+section[data-testid="stSidebar"]{background:var(--surface);border-right:1px solid var(--line)}
+section[data-testid="stSidebar"] *{color:var(--text)}
+.side{display:flex;justify-content:space-between;padding:9px 2px;border-bottom:1px solid var(--line);font-size:.86rem}
+.side em{font-style:normal;font-size:.72rem;color:var(--muted)}
+.steps{display:flex;gap:8px;margin:6px 0 18px}
+.steps div{flex:1;border-top:3px solid var(--line);padding-top:8px;font-size:.8rem;font-weight:600;color:var(--muted)}
+.steps div.on{border-color:var(--accent);color:var(--text)}
+.stApp [role="radiogroup"]{gap:8px}
+.stApp [role="radiogroup"] label{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:7px 14px;margin:0}
+.stApp [data-testid="stFileUploaderDropzone"]{border:1.5px dashed var(--accent);border-radius:16px;padding:28px}
+.stApp [data-testid="stAlert"]>div{border-radius:14px}
+.empty{border:1.5px dashed var(--line);border-radius:12px;padding:44px 16px;text-align:center;color:var(--muted);margin-bottom:12px}
+.foot{margin-top:48px;padding-top:18px;border-top:1px solid var(--line);display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;font-size:.78rem;color:var(--muted)}
+.stApp button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media(max-width:700px){.block-container{padding:3.5rem 1rem}.verdict{flex-direction:column;text-align:center}.stats{grid-template-columns:1fr}.steps div{font-size:.7rem}}
+@media(prefers-reduced-motion:reduce){.stApp *{transition:none!important}}
 </style>""", unsafe_allow_html=True)
 
 
@@ -171,6 +187,13 @@ def grid(cards):
     st.markdown(f'<div class="grid">{"".join(cards)}</div>', unsafe_allow_html=True)
 
 
+def steps(active):
+    names = ["Choose an image", "Run analysis", "Review results"]
+    st.markdown('<div class="steps">' + "".join(
+        f'<div class="{"on" if i < active else ""}">{n}</div>' for i, n in enumerate(names))
+        + "</div>", unsafe_allow_html=True)
+
+
 def show_results(run):
     result, image = run["result"], run["image"]
     safety, detections = result["safety"], result["detections"]
@@ -192,6 +215,7 @@ def show_results(run):
     color = {"Safe": "var(--ok)", "Needs Attention": "var(--warn)", "High Risk": "var(--bad)"}.get(status, "var(--muted)")
     compliance = {stem(k): v for k, v in safety["compliance"].items()}
 
+    steps(3)
     stage, panel = st.columns([1.55, 1], gap="large")
     with stage.container(key="stage"):
         marked, original = st.tabs(["Detections", "Original"])
@@ -264,6 +288,15 @@ st.markdown("""<div class="top"><div><div class="brand"><span class="mark">SV</s
 <div class="muted">PPE detection and evidence-based safety analysis for workplace images</div></div>
 <div class="chip"><i></i>Model loaded · YOLO11n</div></div>""", unsafe_allow_html=True)
 
+with st.sidebar:
+    st.markdown("**Detection classes**")
+    st.markdown("".join(
+        f'<div class="side">{name}<em>{kind}</em></div>' for name, kind in
+        [("Person", "Context"), ("Helmet", "PPE"), ("No Helmet", "Violation"), ("Goggles", "PPE"),
+         ("No Goggles", "Violation"), ("Gloves", "PPE"), ("No Gloves", "Violation"),
+         ("Boots", "PPE"), ("Vest", "PPE")]), unsafe_allow_html=True)
+    st.caption("Built with YOLO11n, Ultralytics, PyTorch, OpenCV and Streamlit.")
+
 analyze_tab, eval_tab, about_tab = st.tabs(["Analysis", "Model evaluation", "How to read results"])
 
 def turn_page(step):
@@ -278,6 +311,7 @@ def reshuffle():
 def show_picker():
     mode = st.radio("Image source", ["Test gallery", "Upload image"], horizontal=True, key="mode")
     source, name = None, None
+    steps(2 if st.session_state.get("picked") and mode == "Test gallery" else 1)
     workspace, panel = st.columns([2.4, 1], gap="large")
 
     with workspace:
@@ -330,7 +364,8 @@ def show_picker():
     with panel.container(border=True, key="preview"):
         st.markdown("**Selected image**")
         if source is None:
-            st.caption("Select an image to start.")
+            st.markdown('<div class="empty">No image selected.<br>Pick one to preview it here.</div>',
+                        unsafe_allow_html=True)
         else:
             try:
                 st.image(open_image(source), caption=name, width="stretch")
@@ -380,3 +415,6 @@ with about_tab:
 
 Analysis is per detection in a single image. PPE is not linked to individual workers.
 This is a portfolio project, not a certified safety compliance system.""")
+
+st.markdown('<div class="foot"><span>SafeVision AI, an end-to-end computer vision portfolio project</span>'
+            '<span>Not a certified safety compliance system</span></div>', unsafe_allow_html=True)
