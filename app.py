@@ -1,4 +1,5 @@
 import json
+import random
 import time
 from html import escape
 from io import BytesIO
@@ -46,6 +47,21 @@ st.markdown("""<style>
 .bar{height:5px;background:#26364f;border-radius:4px;margin-top:8px}.bar i{display:block;height:100%;background:var(--c)}
 [class*="st-key-card_"]{transition:border-color .2s}
 [class*="st-key-card_"]:hover{border-color:#ff8a1f}
+.st-key-stage img{max-height:66vh;object-fit:contain}
+.verdict{display:flex;gap:18px;align-items:center;background:#121c2e;border-radius:14px;padding:18px}
+.ring{flex:0 0 112px;height:112px;border-radius:50%;display:grid;place-items:center;
+ background:conic-gradient(var(--c) var(--p),#26364f 0)}
+.ring span{width:88px;height:88px;border-radius:50%;background:#121c2e;display:grid;place-items:center;font-size:1.25rem;font-weight:800}
+.status{font-size:1.4rem;font-weight:800;color:var(--c)}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0;font-size:.75rem;color:#94a3b8}
+.stats div{background:#121c2e;border-radius:10px;padding:10px}.stats b{display:block;font-size:1.4rem;color:#f3f6fb}
+.item{display:flex;align-items:center;gap:12px;padding:9px 4px;border-bottom:1px solid #1f2d46}
+.item i{width:10px;height:10px;border-radius:50%;background:var(--c)}
+.item small{display:block;color:var(--c)}.item span{margin-left:auto;font-weight:800}
+.scroll{overflow-x:auto;margin-bottom:12px}
+table.det{width:100%;border-collapse:collapse;background:#121c2e}
+table.det th,table.det td{border:0;border-bottom:1px solid #1f2d46;padding:10px 14px;text-align:left}
+table.det th{color:#94a3b8;font-weight:600}.kind{color:var(--c)}table.det .bar{min-width:120px;margin:0}
 </style>""", unsafe_allow_html=True)
 
 
@@ -115,61 +131,73 @@ def show_results(run):
     # Evidence is read from detections only. Absence is never a violation.
     counts = {}
     for d in detections:
-        key = stem(d["class_name"])
-        counts[key] = counts.get(key, 0) + 1
+        counts[stem(d["class_name"])] = counts.get(stem(d["class_name"]), 0) + 1
     evidence = {p: (counts.get(stem(p), 0), counts.get("no_" + stem(p), 0)) for p in PPE}
     measurable = sum(1 for pos, neg in evidence.values() if pos or neg)
+    observed = sum(1 for pos, _ in evidence.values() if pos)
     violations = safety["violations"]
+    confirmed = sum(v["count"] for v in violations)
     score = safety["safety_score"] if measurable else None
     status = get_safety_status(score, safety["score_status"]) if score is not None else "Insufficient evidence"
     color = {"Safe": "#34d399", "Needs Attention": "#fbbf24", "High Risk": "#f87171"}.get(status, "#94a3b8")
-
-    found = ", ".join(f"{v['category']} ({v['count']})" for v in violations)
-    finding = (f"Confirmed violations: {found}." if violations else
-               "No explicit violation detected.")
-    finding += f" Visual evidence covers {measurable} of {len(PPE)} PPE items."
-    st.subheader("Safety assessment")
-    (st.error if violations else st.info)(finding)
-    grid([
-        card("Weighted safety score", "N/A" if score is None else format_percentage(score),
-             escape(str(status)), color),
-        card("Confirmed violation detections", sum(v["count"] for v in violations),
-             "Explicit negative classes", "#f87171" if violations else "#475569"),
-        card("PPE observed", sum(1 for pos, _ in evidence.values() if pos), "Item types with positive evidence", "#34d399"),
-        card("Measurable requirements", f"{measurable} / {len(PPE)}",
-             f"{len(PPE) - measurable} with insufficient evidence", "#fbbf24"),
-    ])
-    if measurable < len(PPE):
-        st.warning(f"The score covers only the {measurable} of {len(PPE)} PPE items with visual evidence.")
-
-    left, right = st.columns(2)
-    left.caption(f"Original: {run['name']}")
-    left.image(image, width="stretch")
-    right.caption(f"YOLO11n detections ({run['ms']:.0f} ms)")
-    right.image(annotated, width="stretch")
-
-    st.subheader("PPE compliance by item")
     compliance = {stem(k): v for k, v in safety["compliance"].items()}
-    cards = []
-    for item, (pos, neg) in evidence.items():
-        value = compliance.get(stem(item))
-        note = f"{pos} positive, {neg} negative"
-        tone = "#f87171" if neg else "#34d399"
-        if not (pos or neg):
-            cards.append(card(item.title(), "—", "Insufficient evidence", "#fbbf24"))
-            continue
-        try:
-            number = max(0.0, min(100.0, float(value)))
-            cards.append(card(item.title(), format_percentage(value), note, tone, number))
-        except (TypeError, ValueError):
-            cards.append(card(item.title(), "N/A", note, tone))
-    grid(cards)
 
-    st.subheader("Confirmed violations")
-    for v in violations:
-        st.error(f"**{v['category']}**: class `{v['violation_class']}`, {v['count']} detection(s)")
-    if not violations:
-        st.info("No explicit violation class was detected. This does not certify that the scene is safe.")
+    stage, panel = st.columns([1.55, 1], gap="large")
+    with stage.container(key="stage"):
+        marked, original = st.tabs(["Detections", "Original"])
+        marked.image(annotated, width="stretch")
+        original.image(image, width="stretch")
+        st.caption(f"{run['name']} · inference {run['ms']:.0f} ms · {result['detection_count']} detections")
+
+    with panel:
+        fill = 0 if score is None else max(0.0, min(100.0, float(score)))
+        text = "N/A" if score is None else format_percentage(score)
+        st.markdown(
+            f'<div class="verdict" style="--c:{color}">'
+            f'<div class="ring" style="--p:{fill}%"><span>{text}</span></div>'
+            f'<div><div class="status">{escape(str(status))}</div>'
+            f'<div class="muted">Weighted safety score, based on {measurable} of {len(PPE)} PPE items</div></div></div>'
+            f'<div class="stats"><div><b>{confirmed}</b>confirmed violations</div>'
+            f'<div><b>{observed}</b>PPE types observed</div>'
+            f'<div><b>{len(PPE) - measurable}</b>insufficient evidence</div></div>',
+            unsafe_allow_html=True)
+        rows = ""
+        for item, (pos, neg) in evidence.items():
+            if not (pos or neg):
+                tone, note, value = "#fbbf24", "Insufficient evidence", "—"
+            else:
+                tone = "#f87171" if neg else "#34d399"
+                note = f"{pos} positive, {neg} negative"
+                try:
+                    value = format_percentage(float(compliance.get(stem(item))))
+                except (TypeError, ValueError):
+                    value = "N/A"
+            rows += (f'<div class="item" style="--c:{tone}"><i></i><div><b>{item.title()}</b>'
+                     f'<small>{note}</small></div><span>{value}</span></div>')
+        st.markdown(rows, unsafe_allow_html=True)
+        for v in violations:
+            st.error(f"**{v['category']}**: `{v['violation_class']}`, {v['count']} detection(s)")
+        if not violations:
+            st.caption("No explicit violation detected. This does not certify that the scene is safe.")
+
+    st.subheader("Detection details")
+    body = ""
+    ppe_keys = [stem(p) for p in PPE]
+    for d in detections:
+        key = stem(d["class_name"])
+        kind, tone = (("Violation", "#f87171") if key.startswith("no_") else
+                      ("PPE detected", "#34d399") if key in ppe_keys else ("Other", "#94a3b8"))
+        box = ", ".join(str(round(float(n))) for n in d["bbox"])
+        pct = float(d["confidence"]) * 100
+        body += (f'<tr style="--c:{tone}"><td><b>{escape(str(d["class_name"]))}</b></td>'
+                 f'<td class="kind">{kind}</td><td><div class="bar"><i style="width:{pct}%"></i></div></td>'
+                 f'<td>{pct:.1f}%</td><td class="muted">{box}</td></tr>')
+    if body:
+        st.markdown('<div class="scroll"><table class="det"><tr><th>Class</th><th>Category</th>'
+                    '<th>Confidence</th><th></th><th>Box (x1, y1, x2, y2)</th></tr>'
+                    + body + '</table></div>', unsafe_allow_html=True)
+    else:
+        st.info("No objects were detected. Try a clearer image with the worker fully visible.")
 
     png = BytesIO()
     Image.fromarray(np.ascontiguousarray(annotated)).save(png, format="PNG")
@@ -181,21 +209,6 @@ def show_results(run):
     two.download_button("Download JSON report", json.dumps(report, indent=2, default=str),
                         "safevision_report.json", "application/json", width="stretch")
 
-    st.subheader(f"Detection details ({result['detection_count']})")
-    rows = []
-    for d in detections:
-        x1, y1, x2, y2 = (round(float(n)) for n in d["bbox"])
-        key = stem(d["class_name"])
-        kind = ("Violation" if key.startswith("no_") else
-                "PPE detected" if key in map(stem, PPE) else "Other")
-        rows.append({"Class": d["class_name"], "Category": kind, "Confidence": float(d["confidence"]) * 100,
-                     "x1": x1, "y1": y1, "x2": x2, "y2": y2})
-    if rows:
-        st.dataframe(rows, width="stretch", hide_index=True, column_config={
-            "Confidence": st.column_config.ProgressColumn(format="%.1f%%", min_value=0, max_value=100)})
-    else:
-        st.info("No objects were detected. Try a clearer image with the worker fully visible.")
-
 
 st.markdown("""<div class="top"><div><div class="brand">🦺 SafeVision AI</div>
 <div class="muted">PPE detection and evidence-based safety analysis for workplace images</div></div>
@@ -205,6 +218,11 @@ analyze_tab, eval_tab, about_tab = st.tabs(["Analysis", "Model evaluation", "How
 
 def turn_page(step):
     st.session_state["page"] += step
+
+
+def reshuffle():
+    st.session_state.update(seed=random.randrange(10**6), page=1)
+    st.session_state.pop("picked", None)
 
 
 def show_picker():
@@ -223,6 +241,9 @@ def show_picker():
             if not files:
                 st.warning("No test images found in assets/test/. Use Upload image instead.")
             else:
+                seed = st.session_state.setdefault("seed", random.randrange(10**6))
+                random.Random(seed).shuffle(files)
+                st.button("Shuffle images", on_click=reshuffle)
                 if not st.toggle(f"Browse all {len(files)} test images", key="show_all"):
                     files = [Path(p) for p in varied([str(p) for p in files])]
                 pages = max(1, (len(files) + PAGE_SIZE - 1) // PAGE_SIZE)
