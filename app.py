@@ -16,16 +16,16 @@ from src.utils import format_percentage, get_safety_status
 TEST_DIR = Path(__file__).parent / "assets" / "test"
 PPE = ["helmet", "goggles", "gloves", "boots", "vest"]
 PAGE_SIZE = 8
+# Shortcuts for a live demo: file name in assets/test -> button label.
+DEMO_IMAGES = {"image1014.jpg": "Full PPE", "image1152.jpg": "Missing helmet"}
 
-# Pick the look here: "light", "graphite" or "forest".
-THEME = "light"
+# Pick the look here: "calm" (light) or "dusk" (dark).
+THEME = "calm"
 THEMES = {
-    "light": dict(bg="#f6f6f4", surface="#ffffff", line="#e3e3de", text="#17181a", muted="#62656b",
-                  accent="#e8590c", onaccent="#ffffff", ok="#12805c", warn="#a86200", bad="#c92a2a"),
-    "graphite": dict(bg="#161616", surface="#212121", line="#363636", text="#f2f2f2", muted="#a3a3a3",
-                     accent="#f5c400", onaccent="#161616", ok="#4ccb8a", warn="#f0a030", bad="#ff6b6b"),
-    "forest": dict(bg="#0f1713", surface="#18231d", line="#2c3d33", text="#eef3ef", muted="#9db0a4",
-                   accent="#c6e548", onaccent="#0f1713", ok="#5fd39a", warn="#f2b84b", bad="#ff7a70"),
+    "calm": dict(bg="#f4f6f5", surface="#ffffff", line="#e2e7e5", text="#1b2523", muted="#64716d",
+                 accent="#2f6b65", onaccent="#ffffff", ok="#2f7d5c", warn="#96691f", bad="#b0473f"),
+    "dusk": dict(bg="#151a1b", surface="#1d2425", line="#2e3839", text="#e7ecea", muted="#97a5a1",
+                 accent="#82bfb3", onaccent="#0f1f1c", ok="#7ec9a2", warn="#d8b272", bad="#e08b82"),
 }
 # detector's annotated array comes from YOLO plot() in BGR order (red shows as blue).
 # Set to False if src/detector.py is changed to return RGB.
@@ -37,7 +37,7 @@ st.set_page_config(page_title="SafeVision AI", page_icon="🦺", layout="wide")
 # private config API; one rerun sends the theme to the browser.
 if "themed" not in st.session_state:
     palette = THEMES[THEME]
-    for option, value in {"base": "light" if THEME == "light" else "dark",
+    for option, value in {"base": "dark" if THEME == "dusk" else "light",
                           "primaryColor": palette["accent"], "backgroundColor": palette["bg"],
                           "secondaryBackgroundColor": palette["surface"],
                           "textColor": palette["text"]}.items():
@@ -88,6 +88,30 @@ st.markdown("""<style>
 table.det{width:100%;border-collapse:collapse;background:var(--surface)}
 table.det th,table.det td{border:0;border-bottom:1px solid var(--line);padding:10px 14px;text-align:left}
 table.det th{color:var(--muted);font-weight:600}.kind{color:var(--c)}table.det .bar{min-width:120px;margin:0}
+@import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap');
+</style><style>
+.stApp,.stApp h1,.stApp h2,.stApp h3,.stApp p,.stApp label,.stApp button,.stApp table,.stApp div[class]{font-family:Manrope,"Segoe UI",sans-serif}
+.stApp [data-testid="stIconMaterial"]{font-family:"Material Symbols Rounded"}
+.block-container{max-width:1240px}
+.stApp h3{font-size:1.15rem;font-weight:700;margin-top:1.2rem}
+.top{background:transparent;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:4px 0 22px}
+.brand{display:flex;align-items:center;gap:12px;font-size:1.55rem;letter-spacing:-.02em}
+.mark{width:38px;height:38px;border-radius:11px;background:var(--accent);color:var(--onaccent);display:grid;place-items:center;font-size:.95rem}
+.chip{display:flex;align-items:center;gap:8px;border-radius:99px;background:var(--surface);color:var(--muted);padding:7px 14px}
+.chip i{width:8px;height:8px;border-radius:50%;background:var(--ok)}
+.stApp [role="tablist"]{gap:6px;border:0}
+.stApp [role="tab"]{padding:6px 16px;border-radius:99px}
+.stApp [role="tab"][aria-selected="true"]{background:var(--surface);box-shadow:0 1px 8px #0000000f}
+.stApp [data-baseweb="tab-highlight"],.stApp [data-baseweb="tab-border"]{display:none}
+.stApp .stButton button,.stApp .stDownloadButton button{border-radius:10px;font-weight:600;min-height:42px}
+.stApp [class*="st-key-card_"]{border-radius:16px;box-shadow:0 2px 14px #0000000a;transition:border-color .2s,box-shadow .2s}
+.stApp [class*="st-key-card_"]:hover{box-shadow:0 8px 24px #00000014}
+.stApp .st-key-preview{border-radius:18px;box-shadow:0 8px 30px #0000000d}
+.verdict,.card{border:1px solid var(--line);box-shadow:0 2px 14px #0000000a}
+.card{border-top-width:1px;border-radius:16px}.verdict{border-radius:18px;padding:22px}
+.stats div{border:1px solid var(--line)}
+table.det{border-radius:14px;overflow:hidden}
+.stApp [data-testid="stImage"] img{border-radius:12px}
 </style>""", unsafe_allow_html=True)
 
 
@@ -137,7 +161,7 @@ def stem(name):
     return name.lower().replace("-", "_").replace(" ", "_").rstrip("s")
 
 
-def card(label, value, note="", color="var(--line)", bar=None):
+def card(label, value, note="", color="var(--muted)", bar=None):
     meter = "" if bar is None else f'<div class="bar"><i style="width:{bar}%"></i></div>'
     return (f'<div class="card" style="--c:{color}"><div class="muted">{label}</div>'
             f'<div class="val">{value}</div><div class="state">{note}</div>{meter}</div>')
@@ -236,9 +260,9 @@ def show_results(run):
                         "safevision_report.json", "application/json", width="stretch")
 
 
-st.markdown("""<div class="top"><div><div class="brand">🦺 SafeVision AI</div>
+st.markdown("""<div class="top"><div><div class="brand"><span class="mark">SV</span>SafeVision AI</div>
 <div class="muted">PPE detection and evidence-based safety analysis for workplace images</div></div>
-<div class="chip">🟢 Model loaded · YOLO11n</div></div>""", unsafe_allow_html=True)
+<div class="chip"><i></i>Model loaded · YOLO11n</div></div>""", unsafe_allow_html=True)
 
 analyze_tab, eval_tab, about_tab = st.tabs(["Analysis", "Model evaluation", "How to read results"])
 
@@ -267,6 +291,12 @@ def show_picker():
             if not files:
                 st.warning("No test images found in assets/test/. Use Upload image instead.")
             else:
+                demos = {f: label for f, label in DEMO_IMAGES.items() if (TEST_DIR / f).is_file()}
+                if demos:
+                    st.markdown("**Demo scenarios**")
+                    for column, (file, label) in zip(st.columns(len(demos)), demos.items()):
+                        column.button(label, on_click=st.session_state.__setitem__,
+                                      args=("picked", file), width="stretch")
                 seed = st.session_state.setdefault("seed", random.randrange(10**6))
                 random.Random(seed).shuffle(files)
                 st.button("Shuffle images", on_click=reshuffle)
@@ -292,7 +322,8 @@ def show_picker():
                     back.button("Previous", disabled=page == 1, on_click=turn_page, args=(-1,), width="stretch")
                     label.markdown(f"<p style='text-align:center'>Page {page} of {pages}</p>", unsafe_allow_html=True)
                     forward.button("Next", disabled=page == pages, on_click=turn_page, args=(1,), width="stretch")
-                source = next((p for p in files if p.name == st.session_state.get("picked")), None)
+                picked = st.session_state.get("picked")
+                source = TEST_DIR / picked if picked and (TEST_DIR / picked).is_file() else None
                 name = source.name if source else None
 
     started = False
