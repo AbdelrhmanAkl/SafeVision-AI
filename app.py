@@ -20,9 +20,20 @@ ANNOTATED_IS_BGR = True
 st.set_page_config(page_title="SafeVision AI", page_icon="🦺", layout="wide")
 
 st.markdown("""<style>
+.stApp,[data-testid="stHeader"]{background:#0a101c;color:#e5eaf2}
+.stApp h2,.stApp h3,.stApp label,.stApp [data-testid="stMarkdownContainer"],
+.stApp [data-testid="stCaptionContainer"],.stApp button[data-baseweb="tab"]{color:#e5eaf2}
+.stApp .stButton button{background:#16223a;border:1px solid #2b3d5c;color:#e5eaf2;border-radius:8px}
+.stApp .stButton button:hover{border-color:#ff8a1f}
+.stApp .stButton button[kind="primary"]{background:#ff8a1f;border-color:#ff8a1f}
+.stApp .stButton button[kind="primary"] *{color:#111827}
+.stApp .stButton button:disabled{opacity:.4}
+.stApp [data-testid="stFileUploaderDropzone"]{background:#121c2e;color:#e5eaf2}
+[class*="st-key-card_"]{background:#121c2e;border-color:#26364f}
+.st-key-preview{background:#121c2e;border-color:#26364f;position:sticky;top:4rem}
 .block-container{max-width:1320px;padding-top:3.5rem}
-.top{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;
- border-bottom:3px solid #ff8a1f;padding-bottom:14px;margin-bottom:8px}
+.top{background:#121c2e;border-radius:12px;padding:18px 22px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;
+ border-left:5px solid #ff8a1f;margin-bottom:12px}
 .brand{font-size:1.9rem;font-weight:800;color:#f3f6fb}.muted{color:#94a3b8;font-size:.88rem}
 .chip{border:1px solid #26364f;border-radius:6px;padding:5px 10px;font-size:.8rem;color:#cbd5e1}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:8px 0 16px}
@@ -54,7 +65,26 @@ def open_image(source):
 
 @st.cache_data(show_spinner=False)
 def thumbnail(path, modified):
-    return ImageOps.pad(open_image(path), (360, 270), color="#0b1220")
+    img = open_image(path)
+    box = img.convert("L").point(lambda v: 255 if v > 18 else 0).getbbox()
+    return ImageOps.fit(img.crop(box) if box else img, (360, 270))
+
+
+@st.cache_data(show_spinner=False)
+def varied(paths, limit=PAGE_SIZE, min_difference=28):
+    chosen, seen = [], []
+    for path in paths:
+        try:
+            small = thumbnail(path, Path(path).stat().st_mtime).resize((16, 12))
+        except Exception:
+            continue
+        sig = np.asarray(small, dtype=float)
+        if all(np.abs(sig - other).mean() >= min_difference for other in seen):
+            chosen.append(path)
+            seen.append(sig)
+        if len(chosen) == limit:
+            break
+    return chosen
 
 
 def stem(name):
@@ -157,55 +187,64 @@ analyze_tab, eval_tab, about_tab = st.tabs(["Analysis", "Model evaluation", "How
 with analyze_tab:
     mode = st.radio("Image source", ["Test gallery", "Upload image"], horizontal=True)
     source, name, key = None, None, None
+    workspace, panel = st.columns([2.2, 1], gap="large")
+    with workspace:
 
-    if mode == "Upload image":
-        upload = st.file_uploader("Drop a workplace image", type=SUPPORTED_IMAGE_TYPES)
-        if upload:
-            source, name, key = upload, upload.name, f"upload:{upload.file_id}"
-    else:
-        allowed = {"." + t.lower().lstrip(".") for t in SUPPORTED_IMAGE_TYPES}
-        files = sorted(p for p in TEST_DIR.glob("*") if p.suffix.lower() in allowed) if TEST_DIR.is_dir() else []
-        if not files:
-            st.warning("No test images found in assets/test/. Use Upload image instead.")
+        if mode == "Upload image":
+            upload = st.file_uploader("Drop a workplace image", type=SUPPORTED_IMAGE_TYPES)
+            if upload:
+                source, name, key = upload, upload.name, f"upload:{upload.file_id}"
         else:
-            pages = (len(files) - 1) // PAGE_SIZE + 1
-            page = st.number_input(f"Gallery page (of {pages})", 1, pages) if pages > 1 else 1
-            columns = st.columns(4)
-            start = (page - 1) * PAGE_SIZE
-            for i, path in enumerate(files[start:start + PAGE_SIZE]):
-                with columns[i % 4].container(border=True, key=f"card_{i}"):
-                    try:
-                        st.image(thumbnail(str(path), path.stat().st_mtime), width="stretch")
-                    except Exception:
-                        st.warning(f"Unreadable: {path.name}")
-                        continue
-                    chosen = st.session_state.get("picked") == path.name
-                    st.button("✓ Selected" if chosen else "Select", key=f"pick_{path.name}",
-                              type="primary" if chosen else "secondary", width="stretch",
-                              on_click=st.session_state.__setitem__, args=("picked", path.name))
-            picked = next((p for p in files if p.name == st.session_state.get("picked")), None)
-            if picked:
-                source, name, key = picked, picked.name, f"test:{picked.name}"
+            allowed = {"." + t.lower().lstrip(".") for t in SUPPORTED_IMAGE_TYPES}
+            files = sorted(p for p in TEST_DIR.glob("*") if p.suffix.lower() in allowed) if TEST_DIR.is_dir() else []
+            if not files:
+                st.warning("No test images found in assets/test/. Use Upload image instead.")
+            else:
+                if not st.toggle(f"Show all {len(files)} images", value=False):
+                    files = [Path(p) for p in varied([str(p) for p in files])]
+                pages = max(0, len(files) - 1) // PAGE_SIZE + 1
+                page = st.number_input(f"Gallery page (of {pages})", 1, pages) if pages > 1 else 1
+                columns = st.columns(3)
+                start = (page - 1) * PAGE_SIZE
+                for i, path in enumerate(files[start:start + PAGE_SIZE]):
+                    with columns[i % 3].container(border=True, key=f"card_{i}"):
+                        try:
+                            st.image(thumbnail(str(path), path.stat().st_mtime), width="stretch")
+                        except Exception:
+                            st.warning(f"Unreadable: {path.name}")
+                            continue
+                        chosen = st.session_state.get("picked") == path.name
+                        st.button("✓ Selected" if chosen else "Select", key=f"pick_{path.name}",
+                                  type="primary" if chosen else "secondary", width="stretch",
+                                  on_click=st.session_state.__setitem__, args=("picked", path.name))
+                picked = next((p for p in files if p.name == st.session_state.get("picked")), None)
+                if picked:
+                    source, name, key = picked, picked.name, f"test:{picked.name}"
 
-    if st.button("Run analysis", type="primary", disabled=source is None):
-        try:
-            image = open_image(source)
-            with st.spinner("Running YOLO11n inference..."):
-                began = time.perf_counter()
-                result = detector.predict(image)
-            st.session_state["run"] = {"key": key, "name": name, "image": image, "result": result,
-                                       "ms": (time.perf_counter() - began) * 1000}
-        except Exception as error:
-            st.session_state.pop("run", None)
-            st.error(f"Analysis failed for {name}: {error}")
+    with panel.container(border=True, key="preview"):
+        st.markdown("**Selected image**")
+        if source is None:
+            st.caption("Select an image to start.")
+        else:
+            try:
+                st.image(open_image(source), caption=name, width="stretch")
+            except Exception:
+                st.error("This image can't be read. Choose another one.")
+        if st.button("Run analysis", type="primary", disabled=source is None):
+            try:
+                image = open_image(source)
+                with st.spinner("Running YOLO11n inference..."):
+                    began = time.perf_counter()
+                    result = detector.predict(image)
+                st.session_state["run"] = {"key": key, "name": name, "image": image, "result": result,
+                                           "ms": (time.perf_counter() - began) * 1000}
+            except Exception as error:
+                st.session_state.pop("run", None)
+                st.error(f"Analysis failed for {name}: {error}")
 
     run = st.session_state.get("run")
     if run and run["key"] == key:
         show_results(run)
-    elif source is not None:
-        st.image(source if mode == "Upload image" else str(source), caption=f"Preview: {name}", width=420)
-    else:
-        st.caption("Choose an image, then run the analysis.")
 
 with eval_tab:
     st.info("Historical results from the README for a 141-image test set. They are not live inference results.")
