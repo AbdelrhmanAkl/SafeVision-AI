@@ -16,52 +16,78 @@ from src.utils import format_percentage, get_safety_status
 TEST_DIR = Path(__file__).parent / "assets" / "test"
 PPE = ["helmet", "goggles", "gloves", "boots", "vest"]
 PAGE_SIZE = 8
+
+# Pick the look here: "light", "graphite" or "forest".
+THEME = "light"
+THEMES = {
+    "light": dict(bg="#f6f6f4", surface="#ffffff", line="#e3e3de", text="#17181a", muted="#62656b",
+                  accent="#e8590c", onaccent="#ffffff", ok="#12805c", warn="#a86200", bad="#c92a2a"),
+    "graphite": dict(bg="#161616", surface="#212121", line="#363636", text="#f2f2f2", muted="#a3a3a3",
+                     accent="#f5c400", onaccent="#161616", ok="#4ccb8a", warn="#f0a030", bad="#ff6b6b"),
+    "forest": dict(bg="#0f1713", surface="#18231d", line="#2c3d33", text="#eef3ef", muted="#9db0a4",
+                   accent="#c6e548", onaccent="#0f1713", ok="#5fd39a", warn="#f2b84b", bad="#ff7a70"),
+}
 # detector's annotated array comes from YOLO plot() in BGR order (red shows as blue).
 # Set to False if src/detector.py is changed to return RGB.
 ANNOTATED_IS_BGR = True
 
 st.set_page_config(page_title="SafeVision AI", page_icon="🦺", layout="wide")
 
+# Theme native widgets from this file (no config.toml needed). Uses Streamlit's
+# private config API; one rerun sends the theme to the browser.
+if "themed" not in st.session_state:
+    palette = THEMES[THEME]
+    for option, value in {"base": "light" if THEME == "light" else "dark",
+                          "primaryColor": palette["accent"], "backgroundColor": palette["bg"],
+                          "secondaryBackgroundColor": palette["surface"],
+                          "textColor": palette["text"]}.items():
+        st._config.set_option(f"theme.{option}", value)
+    st.session_state["themed"] = True
+    st.rerun()
+
+st.markdown("<style>:root{" + "".join(f"--{k}:{v};" for k, v in THEMES[THEME].items())
+            + "}</style>", unsafe_allow_html=True)
+
 st.markdown("""<style>
-.stApp [data-baseweb="tab-highlight"]{background:#ff8a1f}
-.stApp .stDownloadButton button{background:#16223a;border:1px solid #2b3d5c;color:#e5eaf2}
-.stApp,[data-testid="stHeader"]{background:#0a101c;color:#e5eaf2}
+.stApp [data-baseweb="tab-highlight"]{background:var(--accent)}
+.stApp .stDownloadButton button{background:var(--surface);border:1px solid var(--line);color:var(--text)}
+.stApp,[data-testid="stHeader"]{background:var(--bg);color:var(--text)}
 .stApp h2,.stApp h3,.stApp label,.stApp [data-testid="stMarkdownContainer"],
-.stApp [data-testid="stCaptionContainer"],.stApp button[data-baseweb="tab"]{color:#e5eaf2}
-.stApp .stButton button{background:#16223a;border:1px solid #2b3d5c;color:#e5eaf2;border-radius:8px}
-.stApp .stButton button:hover{border-color:#ff8a1f}
-.stApp .stButton button[kind="primary"]{background:#ff8a1f;border-color:#ff8a1f}
-.stApp .stButton button[kind="primary"] *{color:#111827}
+.stApp [data-testid="stCaptionContainer"],.stApp button[data-baseweb="tab"]{color:var(--text)}
+.stApp .stButton button{background:var(--surface);border:1px solid var(--line);color:var(--text);border-radius:8px}
+.stApp .stButton button:hover{border-color:var(--accent)}
+.stApp .stButton button[kind="primary"]{background:var(--accent);border-color:var(--accent)}
+.stApp .stButton button[kind="primary"] *{color:var(--onaccent)}
 .stApp .stButton button:disabled{opacity:.4}
-.stApp [data-testid="stFileUploaderDropzone"]{background:#121c2e;color:#e5eaf2}
-[class*="st-key-card_"]{background:#121c2e;border-color:#26364f}
-.st-key-preview{background:#121c2e;border-color:#26364f;position:sticky;top:4rem}
+.stApp [data-testid="stFileUploaderDropzone"]{background:var(--surface);color:var(--text)}
+[class*="st-key-card_"]{background:var(--surface);border-color:var(--line)}
+.st-key-preview{background:var(--surface);border-color:var(--line);position:sticky;top:4rem}
 .block-container{max-width:1320px;padding-top:3.5rem}
-.top{background:#121c2e;border-radius:12px;padding:18px 22px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;
- border-left:5px solid #ff8a1f;margin-bottom:12px}
-.brand{font-size:1.9rem;font-weight:800;color:#f3f6fb}.muted{color:#94a3b8;font-size:.88rem}
-.chip{border:1px solid #26364f;border-radius:6px;padding:5px 10px;font-size:.8rem;color:#cbd5e1}
+.top{background:var(--surface);border-radius:12px;padding:18px 22px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;
+ border-left:5px solid var(--accent);margin-bottom:12px}
+.brand{font-size:1.9rem;font-weight:800;color:var(--text)}.muted{color:var(--muted);font-size:.88rem}
+.chip{border:1px solid var(--line);border-radius:6px;padding:5px 10px;font-size:.8rem;color:var(--text)}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:8px 0 16px}
-.card{background:#121c2e;border:1px solid #26364f;border-top:3px solid var(--c,#475569);border-radius:10px;padding:14px}
-.val{font-size:1.7rem;font-weight:800;color:#f3f6fb}.state{color:var(--c);font-weight:700;font-size:.85rem}
-.bar{height:5px;background:#26364f;border-radius:4px;margin-top:8px}.bar i{display:block;height:100%;background:var(--c)}
+.card{background:var(--surface);border:1px solid var(--line);border-top:3px solid var(--c,var(--line));border-radius:10px;padding:14px}
+.val{font-size:1.7rem;font-weight:800;color:var(--text)}.state{color:var(--c);font-weight:700;font-size:.85rem}
+.bar{height:5px;background:var(--line);border-radius:4px;margin-top:8px}.bar i{display:block;height:100%;background:var(--c)}
 [class*="st-key-card_"]{transition:border-color .2s}
-[class*="st-key-card_"]:hover{border-color:#ff8a1f}
+[class*="st-key-card_"]:hover{border-color:var(--accent)}
 .st-key-stage img{max-height:66vh;object-fit:contain}
-.verdict{display:flex;gap:18px;align-items:center;background:#121c2e;border-radius:14px;padding:18px}
+.verdict{display:flex;gap:18px;align-items:center;background:var(--surface);border-radius:14px;padding:18px}
 .ring{flex:0 0 112px;height:112px;border-radius:50%;display:grid;place-items:center;
- background:conic-gradient(var(--c) var(--p),#26364f 0)}
-.ring span{width:88px;height:88px;border-radius:50%;background:#121c2e;display:grid;place-items:center;font-size:1.25rem;font-weight:800}
+ background:conic-gradient(var(--c) var(--p),var(--line) 0)}
+.ring span{width:88px;height:88px;border-radius:50%;background:var(--surface);display:grid;place-items:center;font-size:1.25rem;font-weight:800}
 .status{font-size:1.4rem;font-weight:800;color:var(--c)}
-.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0;font-size:.75rem;color:#94a3b8}
-.stats div{background:#121c2e;border-radius:10px;padding:10px}.stats b{display:block;font-size:1.4rem;color:#f3f6fb}
-.item{display:flex;align-items:center;gap:12px;padding:9px 4px;border-bottom:1px solid #1f2d46}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0;font-size:.75rem;color:var(--muted)}
+.stats div{background:var(--surface);border-radius:10px;padding:10px}.stats b{display:block;font-size:1.4rem;color:var(--text)}
+.item{display:flex;align-items:center;gap:12px;padding:9px 4px;border-bottom:1px solid var(--line)}
 .item i{width:10px;height:10px;border-radius:50%;background:var(--c)}
 .item small{display:block;color:var(--c)}.item span{margin-left:auto;font-weight:800}
 .scroll{overflow-x:auto;margin-bottom:12px}
-table.det{width:100%;border-collapse:collapse;background:#121c2e}
-table.det th,table.det td{border:0;border-bottom:1px solid #1f2d46;padding:10px 14px;text-align:left}
-table.det th{color:#94a3b8;font-weight:600}.kind{color:var(--c)}table.det .bar{min-width:120px;margin:0}
+table.det{width:100%;border-collapse:collapse;background:var(--surface)}
+table.det th,table.det td{border:0;border-bottom:1px solid var(--line);padding:10px 14px;text-align:left}
+table.det th{color:var(--muted);font-weight:600}.kind{color:var(--c)}table.det .bar{min-width:120px;margin:0}
 </style>""", unsafe_allow_html=True)
 
 
@@ -111,7 +137,7 @@ def stem(name):
     return name.lower().replace("-", "_").replace(" ", "_").rstrip("s")
 
 
-def card(label, value, note="", color="#475569", bar=None):
+def card(label, value, note="", color="var(--line)", bar=None):
     meter = "" if bar is None else f'<div class="bar"><i style="width:{bar}%"></i></div>'
     return (f'<div class="card" style="--c:{color}"><div class="muted">{label}</div>'
             f'<div class="val">{value}</div><div class="state">{note}</div>{meter}</div>')
@@ -139,7 +165,7 @@ def show_results(run):
     confirmed = sum(v["count"] for v in violations)
     score = safety["safety_score"] if measurable else None
     status = get_safety_status(score, safety["score_status"]) if score is not None else "Insufficient evidence"
-    color = {"Safe": "#34d399", "Needs Attention": "#fbbf24", "High Risk": "#f87171"}.get(status, "#94a3b8")
+    color = {"Safe": "var(--ok)", "Needs Attention": "var(--warn)", "High Risk": "var(--bad)"}.get(status, "var(--muted)")
     compliance = {stem(k): v for k, v in safety["compliance"].items()}
 
     stage, panel = st.columns([1.55, 1], gap="large")
@@ -164,9 +190,9 @@ def show_results(run):
         rows = ""
         for item, (pos, neg) in evidence.items():
             if not (pos or neg):
-                tone, note, value = "#fbbf24", "Insufficient evidence", "—"
+                tone, note, value = "var(--warn)", "Insufficient evidence", "—"
             else:
-                tone = "#f87171" if neg else "#34d399"
+                tone = "var(--bad)" if neg else "var(--ok)"
                 note = f"{pos} positive, {neg} negative"
                 try:
                     value = format_percentage(float(compliance.get(stem(item))))
@@ -185,8 +211,8 @@ def show_results(run):
     ppe_keys = [stem(p) for p in PPE]
     for d in detections:
         key = stem(d["class_name"])
-        kind, tone = (("Violation", "#f87171") if key.startswith("no_") else
-                      ("PPE detected", "#34d399") if key in ppe_keys else ("Other", "#94a3b8"))
+        kind, tone = (("Violation", "var(--bad)") if key.startswith("no_") else
+                      ("PPE detected", "var(--ok)") if key in ppe_keys else ("Other", "var(--muted)"))
         box = ", ".join(str(round(float(n))) for n in d["bbox"])
         pct = float(d["confidence"]) * 100
         body += (f'<tr style="--c:{tone}"><td><b>{escape(str(d["class_name"]))}</b></td>'
