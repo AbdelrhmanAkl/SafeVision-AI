@@ -1,3 +1,4 @@
+import base64
 import json
 import random
 import time
@@ -38,7 +39,8 @@ st.markdown(f"""<style>
 section[data-testid="stSidebar"],[data-testid="stSidebarCollapsedControl"]{{display:none}}
 .st-key-topbar{{background:{INK};border-radius:10px;padding:14px 20px}}
 .st-key-topbar p,.st-key-topbar label{{color:#fff}}
-.st-key-preview img{{max-height:52vh;object-fit:contain}}
+.viewer{{height:520px;background:{INK};border-radius:8px;display:flex;align-items:center;justify-content:center;color:#b9bdc4;text-align:center;overflow:hidden}}
+.viewer img{{width:100%;height:100%;object-fit:contain}}
 .hazard{{height:8px;border-radius:2px;background:repeating-linear-gradient(-45deg,{YELLOW} 0 12px,#000 12px 24px)}}
 .brand{{font-size:1.5rem;font-weight:800;color:#fff}}.sub{{font-size:.8rem;color:#b9bdc4}}
 .title{{font-size:1.7rem;font-weight:800;letter-spacing:-.02em;color:{INK}}}.muted{{color:{MUTED};font-size:.85rem}}
@@ -283,31 +285,37 @@ def inspect_page():
     with work:
         if source is None:
             with st.container(border=True, key="panel_empty"):
-                st.subheader("No image selected")
-                st.write("Pick a test image or a demo from the library, or upload your own.")
+                html('<div class="viewer">Pick a test image or a demo from the library, or upload your own.</div>')
             return
-        label, action = st.columns([3, 1])
-        label.markdown(f"**{name}**")
-        if action.button("Run analysis", type="primary", width="stretch"):
-            try:
-                image = open_image(source)
-                with st.spinner("Running YOLO11n inference..."):
-                    began = time.perf_counter()
-                    result = detector.predict(image)
-                st.session_state["run"] = {"key": key, "name": name, "image": image, "result": result,
-                                           "ms": (time.perf_counter() - began) * 1000}
-            except Exception as error:
-                st.session_state.pop("run", None)
-                st.error(f"Analysis failed for {name}: {error}")
+        card = st.container(border=True, key="panel_work")
+        with card:
+            label, action = st.columns([3, 1])
+            label.markdown(f"**{name}**")
+            if action.button("Run analysis", type="primary", width="stretch"):
+                try:
+                    image = open_image(source)
+                    with st.spinner("Running YOLO11n inference..."):
+                        began = time.perf_counter()
+                        result = detector.predict(image)
+                    st.session_state["run"] = {"key": key, "name": name, "image": image, "result": result,
+                                               "ms": (time.perf_counter() - began) * 1000}
+                except Exception as error:
+                    st.session_state.pop("run", None)
+                    st.error(f"Analysis failed for {name}: {error}")
         run = st.session_state.get("run")
         if run and run["key"] == key:
             report(run)
-        else:
-            with st.container(key="preview"):
-                try:
-                    st.image(open_image(source), caption="Preview", width="stretch")
-                except Exception:
-                    st.error("This image can't be read. Choose another one.")
+            return
+        with card:
+            try:
+                preview = open_image(source)
+                preview.thumbnail((1400, 1400))
+                data = BytesIO()
+                preview.save(data, format="JPEG", quality=90)
+                encoded = base64.b64encode(data.getvalue()).decode()
+                html(f'<div class="viewer"><img src="data:image/jpeg;base64,{encoded}" alt="{escape(name)}"></div>')
+            except Exception:
+                st.error("This image can't be read. Choose another one.")
 
 
 def evaluation_page():
